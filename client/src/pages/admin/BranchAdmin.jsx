@@ -54,8 +54,8 @@ function MapPicker({ value, onChange, others = [], selfId }) {
     }
     return (
         <div className="relative overflow-hidden rounded-2xl border border-line">
-            <MapContainer center={center} zoom={value ? 14 : 11} className="h-[260px] w-full" scrollWheelZoom attributionControl={false}>
-                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <MapContainer center={center} zoom={value ? 14 : 11} className="h-[260px] w-full" scrollWheelZoom>
+                <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
                 <ClickToPin onPick={onChange} />
                 <FlyTo to={fly} />
                 {others
