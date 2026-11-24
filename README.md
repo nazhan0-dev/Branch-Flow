@@ -2,6 +2,20 @@
 
 ระบบเติมสินค้าและจัดส่งระหว่างสาขา: สาขาขายของ → สต็อกลด → ระบบร่างคำขอเติมให้อัตโนมัติ → คลังกลางอนุมัติและจัดรถ → คนขับส่งพร้อมแชร์ตำแหน่ง real-time → สาขานับและยืนยันรับของ
 
+### ภาพตัวอย่าง
+
+**Dashboard สาขา**
+
+<img width="1535" height="738" alt="Dashboard สาขา" src="https://github.com/user-attachments/assets/72b1194a-94b9-40cb-b6ff-679f018d837f" />
+
+**คลังกลาง (Admin)**
+
+<img width="1535" height="731" alt="คลังกลาง (Admin)" src="https://github.com/user-attachments/assets/94202bf8-a6c1-42dd-8827-3b5ce742167b" />
+
+**KPI ผู้บริหาร**
+
+<img width="1535" height="699" alt="KPI ผู้บริหาร" src="https://github.com/user-attachments/assets/eac7e0da-c2d1-486c-a79c-42bf2fac460b" />
+
 มีผู้ใช้ 4 บทบาท
 
 | บทบาท | ทำอะไรได้ |
