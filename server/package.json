@@ -12,6 +12,7 @@
     "db:empty": "node db/reset.js --empty",
     "db:sales": "node db/seed-sales.js",
     "test:flow": "node db/flow-test.js",
+    "test:api": "node tests/run.js",
     "pos:sim": "node db/pos-sim.js"
   },
   "dependencies": {
