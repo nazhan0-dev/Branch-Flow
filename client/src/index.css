@@ -238,3 +238,23 @@ body { background: var(--color-canvas); color: var(--color-ink); }
         transition-duration: 0.01ms !important;
     }
 }
+
+/* ===== หน้าแรก (Landing) ===== */
+/* วงสัญญาณ / จุดกดบนฉาก: วงแหวนกระจายออก */
+@keyframes bl-ring {
+    from { opacity: 0.9; transform: scale(0.7); }
+    to { opacity: 0; transform: scale(2.6); }
+}
+.bl-ring { transform-box: fill-box; transform-origin: center; animation: bl-ring 2.1s var(--ease-out) infinite; animation-delay: var(--d, 0ms); }
+/* แถบสต็อกลดลงจนต่ำกว่าจุดสั่งซื้อ */
+@keyframes bl-drain {
+    from { width: 70%; }
+    to { width: 15%; }
+}
+.bl-drain { width: 15%; animation: bl-drain 1.6s var(--ease-out) 0.2s backwards; }
+@media (prefers-reduced-motion: reduce) {
+    .bl-ring, .bl-drain, .bl-dash { animation: none; }
+}
+/* ของที่กดได้บนฉาก (สาขา / รถ): ชี้แล้วมีขอบเขียวเรือง */
+.bl-pick { transition: filter 0.2s; }
+.bl-pick:hover { filter: drop-shadow(0 0 2px rgba(34, 164, 93, 0.9)) brightness(1.03); }

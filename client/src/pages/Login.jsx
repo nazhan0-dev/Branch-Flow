@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Lock, Mail, MapPin, PackageCheck, RefreshCw } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Eye, EyeOff, Lock, Mail, MapPin, PackageCheck, RefreshCw } from 'lucide-react'
 import { errMsg } from '../api/client'
 import { HOME, useAuth } from '../store/auth'
 import { Button, ErrorBox } from '../components/ui'
@@ -85,7 +85,10 @@ export default function Login() {
     }
 
     return (
-        <div className="grid min-h-dvh place-items-center bg-canvas p-4">
+        <div className="relative grid min-h-dvh place-items-center bg-canvas p-4">
+            <Link to="/" className="absolute top-4 left-4 flex items-center gap-1.5 rounded-full px-3 py-2 text-sm text-muted transition-colors hover:bg-white hover:text-ink">
+                <ArrowLeft size={16} /> หน้าแรก
+            </Link>
             <div className="bl-pop grid w-full max-w-[960px] overflow-hidden rounded-[32px] bg-white shadow-[0_24px_60px_rgba(20,22,20,0.10)] md:grid-cols-[1.05fr_1fr]">
                 {/* แผงแบรนด์ (ซ่อนบนมือถือ) */}
                 <aside className="relative isolate hidden flex-col justify-between overflow-hidden bg-brand p-9 text-white md:flex">
