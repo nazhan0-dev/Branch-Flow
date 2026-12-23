@@ -1,6 +1,6 @@
 const { query, one, transaction } = require('../config/db')
 const { notify } = require('./notify')
-const { requestCode } = require('./codes')
+const { requestCode, tempCode } = require('./codes')
 
 const OPEN = ['draft', 'pending', 'approved', 'in_transit']
 const AUTO_SUBMIT_MINUTES = Number(process.env.AUTO_SUBMIT_MINUTES || 120)
@@ -21,7 +21,8 @@ const AUTO_SUBMIT_MINUTES = Number(process.env.AUTO_SUBMIT_MINUTES || 120)
  */
 const checkLowStock = async (conn, branchId, productIds, { launch = false } = {}) => {
     if (!productIds.length) return null
-    const branch = await one('SELECT active FROM branch WHERE id = ?', [branchId], conn)
+    // ล็อกแถวสาขา: ตัดสต็อกพร้อมกันหลายรายการจะเข้าคิวกัน ไม่ร่างคำขอซ้ำสองใบ
+    const branch = await one('SELECT active FROM branch WHERE id = ? FOR UPDATE', [branchId], conn)
     if (!branch || !branch.active) return null
 
     const low = await query(
@@ -67,8 +68,8 @@ const checkLowStock = async (conn, branchId, productIds, { launch = false } = {}
     if (!draft) {
         const res = await query(
             `INSERT INTO replenish_request (code, branch_id, source, status, priority, auto_submit_at)
-             VALUES ('tmp', ?, 'auto', 'draft', ?, UTC_TIMESTAMP(3) + INTERVAL ? MINUTE)`,
-            [branchId, urgent ? 'urgent' : 'normal', AUTO_SUBMIT_MINUTES],
+             VALUES (?, ?, 'auto', 'draft', ?, UTC_TIMESTAMP(3) + INTERVAL ? MINUTE)`,
+            [tempCode(), branchId, urgent ? 'urgent' : 'normal', AUTO_SUBMIT_MINUTES],
             conn
         )
         draft = { id: res.insertId, code: requestCode(res.insertId) }

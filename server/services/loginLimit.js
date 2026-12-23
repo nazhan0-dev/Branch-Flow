@@ -24,7 +24,8 @@ const retryAfter = (ip, email) => {
     return wait
 }
 
-const recordFailure = (ip, email) => {
+// นับก่อนตรวจรหัส (ไม่ใช่หลังรู้ผล) ไม่งั้นยิงพร้อมกันหลายครั้งจะผ่านการเช็คโควตาไปได้ทั้งหมด
+const recordAttempt = (ip, email) => {
     const now = Date.now()
     prune(now)
     for (const [k] of keys(ip, email)) {
@@ -34,6 +35,17 @@ const recordFailure = (ip, email) => {
     }
 }
 
-const recordSuccess = (ip, email) => hits.delete(`e|${ip}|${email}`)
+// คืนโควตาที่นับไว้ล่วงหน้า (ล็อกอินสำเร็จ หรือระบบผิดพลาดเอง ไม่ใช่รหัสผิด)
+const refund = (ip, email) => {
+    for (const [k] of keys(ip, email)) {
+        const h = hits.get(k)
+        if (h && h.n > 0) h.n--
+    }
+}
 
-module.exports = { retryAfter, recordFailure, recordSuccess, LIMITS }
+const recordSuccess = (ip, email) => {
+    refund(ip, email)
+    hits.delete(`e|${ip}|${email}`)
+}
+
+module.exports = { retryAfter, recordAttempt, refund, recordSuccess, LIMITS }

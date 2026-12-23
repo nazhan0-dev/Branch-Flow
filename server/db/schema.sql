@@ -86,13 +86,14 @@ CREATE TABLE stock_movement (
   FOREIGN KEY (product_id) REFERENCES product(id)
 ) ENGINE=InnoDB;
 
--- บิลจาก POS: bill_id ห้ามซ้ำ กันตัดสต็อกสองครั้งเมื่อ POS ส่งบิลเดิมซ้ำ (idempotency)
+-- บิลจาก POS: bill_id ห้ามซ้ำในสาขาเดียวกัน กันตัดสต็อกสองครั้งเมื่อ POS ส่งบิลเดิมซ้ำ (idempotency)
 CREATE TABLE pos_sale (
-  bill_id VARCHAR(40) PRIMARY KEY,
+  bill_id VARCHAR(40) NOT NULL,
   branch_id INT NOT NULL,
   total_items INT NOT NULL,
   sold_at DATETIME(3) NOT NULL,
   received_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (branch_id, bill_id),
   FOREIGN KEY (branch_id) REFERENCES branch(id)
 ) ENGINE=InnoDB;
 

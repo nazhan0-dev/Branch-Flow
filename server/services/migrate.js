@@ -8,6 +8,7 @@ const { query, one } = require('../config/db')
  * - branch.active = เปิด/ปิดสาขา
  * - product.branch_reorder_point / branch_max_qty = ค่ามาตรฐานของสาขา (เติมจากค่าเฉลี่ยของสาขาที่มีอยู่)
  * - user.password_changed = เวลาที่ตั้งรหัสใหม่ล่าสุด (unix วินาที) ใช้ยกเลิก session เก่า
+ * - pos_sale: primary key จาก bill_id เป็น (branch_id, bill_id) = เลขบิลซ้ำข้ามสาขาได้
  */
 const migrate = async () => {
     const st = await one("SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vehicle' AND COLUMN_NAME = 'status'")
@@ -41,6 +42,11 @@ const migrate = async () => {
     if (!Number(col.n)) {
         await query('ALTER TABLE user ADD COLUMN default_vehicle_id INT NULL, ADD CONSTRAINT fk_user_vehicle FOREIGN KEY (default_vehicle_id) REFERENCES vehicle(id)')
         console.log('[migrate] user.default_vehicle_id')
+    }
+    const pk = await query("SELECT COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pos_sale' AND CONSTRAINT_NAME = 'PRIMARY'")
+    if (pk.length === 1 && pk[0].c === 'bill_id') {
+        await query('ALTER TABLE pos_sale DROP PRIMARY KEY, ADD PRIMARY KEY (branch_id, bill_id)')
+        console.log('[migrate] pos_sale primary key (branch_id, bill_id)')
     }
 }
 

@@ -24,7 +24,8 @@ const handle = (fn) => async (req, res, next) => {
 // max: กันตัวเลขใหญ่เกินคอลัมน์ INT ในฐานข้อมูล (ไม่อย่างนั้น MySQL จะ error เป็น 500)
 const MAX_INT = 1_000_000
 const posInt = (value, field, { allowZero = false, max = MAX_INT } = {}) => {
-    const n = Number(value)
+    // รับเฉพาะตัวเลขหรือข้อความตัวเลข: null, '' และ [] แปลงเป็น 0 ได้ ถ้าปล่อยผ่านจะกลายเป็น "นับได้ 0"
+    const n = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN
     if (!Number.isInteger(n) || n < 0 || (!allowZero && n === 0)) {
         fail(400, `${field} ต้องเป็นจำนวนเต็ม${allowZero ? 'ที่ไม่ติดลบ' : 'บวก'}`)
     }
@@ -32,4 +33,7 @@ const posInt = (value, field, { allowZero = false, max = MAX_INT } = {}) => {
     return n
 }
 
-module.exports = { HttpError, fail, handle, posInt }
+// id จาก URL / query: ไม่ใช่ตัวเลข = 400 (ไม่จำกัด 1,000,000 เพราะ id เพิ่มขึ้นเรื่อย ๆ)
+const idOf = (value, field = 'id') => posInt(value, field, { max: Number.MAX_SAFE_INTEGER })
+
+module.exports = { HttpError, fail, handle, posInt, idOf }

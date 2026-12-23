@@ -17,17 +17,21 @@ router.post('/auth/login', handle(async (req, res) => {
         res.set('Retry-After', String(wait))
         fail(429, `ล็อกอินผิดหลายครั้งเกินไป ลองใหม่ในอีก ${Math.ceil(wait / 60)} นาที`)
     }
-    const user = await one(
-        `SELECT u.* FROM user u LEFT JOIN branch b ON b.id = u.branch_id
-         WHERE u.email = ? AND u.enabled = 1 AND (u.branch_id IS NULL OR b.active = 1)`,
-        [addr]
-    )
-    // ตอบข้อความเดียวกันทั้งกรณีไม่มีอีเมลและรหัสผิด ไม่บอกใบ้ว่าอีเมลไหนมีในระบบ
-    const match = await bcrypt.compare(String(password), user ? user.password : DUMMY_HASH)
-    if (!user || !match) {
-        limit.recordFailure(req.ip, addr)
-        fail(401, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง')
+    limit.recordAttempt(req.ip, addr)
+    let user, match
+    try {
+        user = await one(
+            `SELECT u.* FROM user u LEFT JOIN branch b ON b.id = u.branch_id
+             WHERE u.email = ? AND u.enabled = 1 AND (u.branch_id IS NULL OR b.active = 1)`,
+            [addr]
+        )
+        match = await bcrypt.compare(String(password), user ? user.password : DUMMY_HASH)
+    } catch (err) {
+        limit.refund(req.ip, addr) // ฐานข้อมูลล่ม ไม่ใช่ความผิดผู้ใช้
+        throw err
     }
+    // ตอบข้อความเดียวกันทั้งกรณีไม่มีอีเมลและรหัสผิด ไม่บอกใบ้ว่าอีเมลไหนมีในระบบ
+    if (!user || !match) fail(401, 'อีเมลหรือรหัสผ่านไม่ถูกต้อง')
     limit.recordSuccess(req.ip, addr)
 
     res.cookie(COOKIE, sign(user), cookieOptions())

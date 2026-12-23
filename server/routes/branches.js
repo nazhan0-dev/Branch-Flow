@@ -1,6 +1,7 @@
 const router = require('express').Router()
 const { query, one, transaction } = require('../config/db')
-const { fail, handle, posInt } = require('../config/errors')
+const { fail, handle, posInt, idOf } = require('../config/errors')
+const { note } = require('../config/validate')
 const { authCheck, requireRole, assertBranchAccess } = require('../middlewares/auth')
 const { checkLowStock } = require('../services/replenish')
 const { notify } = require('../services/notify')
@@ -24,8 +25,9 @@ router.get('/branches', authCheck, handle(async (req, res) => {
 
 // สต็อกสาขา + สถานะ + ของที่กำลังมา + คำขอที่เปิดอยู่ของแต่ละสินค้า
 router.get('/branches/:id/stock', authCheck, handle(async (req, res) => {
-    const branchId = Number(req.params.id)
+    const branchId = idOf(req.params.id)
     assertBranchAccess(req.user, branchId)
+    if (!(await one('SELECT id FROM branch WHERE id = ?', [branchId]))) fail(404, 'ไม่พบสาขา')
     const rows = await query(
         `SELECT p.id AS productId, p.sku, p.name, p.category, p.unit,
                 bs.qty, bs.reorder_point AS reorderPoint, bs.max_qty AS maxQty,
@@ -52,10 +54,18 @@ router.get('/branches/:id/stock', authCheck, handle(async (req, res) => {
  * POS ส่งบิลขายมาที่นี่ → ตัดสต็อกสาขา
  * เรียกได้สองทาง: พนักงานสาขาที่ล็อกอิน หรือเครื่อง POS ที่ส่ง header X-POS-Key
  *
- * - bill_id ห้ามซ้ำ: POS ส่งบิลเดิมซ้ำ (เน็ตหลุดแล้วส่งใหม่) จะไม่ถูกตัดสต็อกสองครั้ง
+ * - bill_id ห้ามซ้ำในสาขาเดียวกัน (คนละสาขาใช้เลขเดียวกันได้): POS ส่งบิลเดิมซ้ำ (เน็ตหลุดแล้วส่งใหม่) จะไม่ถูกตัดสต็อกสองครั้ง
  * - ไม่ปฏิเสธการขายแม้สต็อกในระบบไม่พอ (ของจริงอยู่บนชั้นแล้ว) แต่แจ้งให้สาขานับสต็อก
  * - หลังตัดสต็อก ตรวจว่ามีสินค้าใกล้หมดไหม แล้วร่างคำขอให้อัตโนมัติ
+ * - sold_at = เวลาขายจริง (ไม่ส่ง = ตอนนี้) ยอดเงินและจำนวนบิลนับตามเวลานี้ แม้บิลส่งมาช้า
  */
+const soldTime = (v) => {
+    if (v === undefined || v === null || v === '') return new Date()
+    const d = new Date(typeof v === 'string' || typeof v === 'number' ? v : NaN)
+    if (Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2000) fail(400, 'sold_at ไม่ใช่วันเวลาที่ถูกต้อง')
+    if (d.getTime() > Date.now() + 864e5) fail(400, 'sold_at อยู่ในอนาคต ตรวจนาฬิกาของเครื่อง POS')
+    return d
+}
 const posAuth = (req, res, next) => {
     const key = req.get('X-POS-Key')
     if (key && process.env.POS_API_KEY && key === process.env.POS_API_KEY) {
@@ -66,23 +76,26 @@ const posAuth = (req, res, next) => {
 }
 
 router.post('/branches/:id/sales', posAuth, handle(async (req, res) => {
-    const branchId = Number(req.params.id)
+    const branchId = idOf(req.params.id)
     if (req.user.role !== 'pos') {
         if (req.user.role !== 'branch') fail(403, 'บันทึกยอดขายได้เฉพาะสาขาหรือเครื่อง POS')
         assertBranchAccess(req.user, branchId)
     }
-    const { bill_id: billId, sold_at: soldAt, items } = req.body || {}
+    const { bill_id: billId, items } = req.body || {}
     if (!billId || typeof billId !== 'string' || billId.length > 40) fail(400, 'ต้องมี bill_id (ไม่เกิน 40 ตัวอักษร)')
     if (!Array.isArray(items) || !items.length) fail(400, 'ต้องมีรายการสินค้าอย่างน้อย 1 รายการ')
 
+    const soldAt = soldTime(req.body.sold_at)
+
     const lines = new Map()
     for (const it of items) {
-        const pid = posInt(it.product_id, 'product_id')
+        const pid = posInt(it?.product_id, 'product_id')
         lines.set(pid, (lines.get(pid) || 0) + posInt(it.qty, 'qty'))
     }
 
     const result = await transaction(async (conn) => {
-        const branch = await one('SELECT id, active FROM branch WHERE id = ? AND is_warehouse = 0', [branchId], conn)
+        // ล็อกแถวสาขา: บิลที่เข้าพร้อมกันของสาขาเดียวกันเข้าคิวกัน (คนละสาขาไม่ต้องรอ)
+        const branch = await one('SELECT id, active FROM branch WHERE id = ? AND is_warehouse = 0 FOR UPDATE', [branchId], conn)
         if (!branch) fail(404, 'ไม่พบสาขา')
         if (!branch.active) fail(409, 'สาขานี้ปิดแล้ว')
         const found = await query('SELECT id FROM product WHERE id IN (?)', [[...lines.keys()]], conn)
@@ -90,7 +103,7 @@ router.post('/branches/:id/sales', posAuth, handle(async (req, res) => {
 
         const ins = await query(
             'INSERT IGNORE INTO pos_sale (bill_id, branch_id, total_items, sold_at) VALUES (?, ?, ?, ?)',
-            [billId, branchId, [...lines.values()].reduce((a, b) => a + b, 0), soldAt ? new Date(soldAt) : new Date()],
+            [billId, branchId, [...lines.values()].reduce((a, b) => a + b, 0), soldAt],
             conn
         )
         if (ins.affectedRows === 0) return { duplicate: true }
@@ -102,8 +115,8 @@ router.post('/branches/:id/sales', posAuth, handle(async (req, res) => {
                 conn
             )
             await query(
-                "INSERT INTO stock_movement (branch_id, product_id, `change`, reason, ref_type, note) VALUES (?, ?, ?, 'sale', 'bill', ?)",
-                [branchId, pid, -qty, billId],
+                "INSERT INTO stock_movement (branch_id, product_id, `change`, reason, ref_type, note, created_at) VALUES (?, ?, ?, 'sale', 'bill', ?, ?)",
+                [branchId, pid, -qty, billId, soldAt],
                 conn
             )
         }
@@ -126,15 +139,16 @@ router.post('/branches/:id/sales', posAuth, handle(async (req, res) => {
 
 // นับสต็อกจริงแล้วปรับยอดให้ตรง (reason = adjust)
 router.post('/branches/:id/stock-count', authCheck, requireRole('branch'), handle(async (req, res) => {
-    const branchId = Number(req.params.id)
+    const branchId = idOf(req.params.id)
     assertBranchAccess(req.user, branchId)
     const items = req.body?.items
     if (!Array.isArray(items) || !items.length) fail(400, 'ต้องมีรายการที่นับอย่างน้อย 1 รายการ')
 
     const diffs = await transaction(async (conn) => {
+        await one('SELECT id FROM branch WHERE id = ? FOR UPDATE', [branchId], conn)
         const out = []
         for (const it of items) {
-            const pid = posInt(it.product_id, 'product_id')
+            const pid = posInt(it?.product_id, 'product_id')
             const counted = posInt(it.counted, 'counted', { allowZero: true })
             const row = await one('SELECT qty FROM branch_stock WHERE branch_id = ? AND product_id = ? FOR UPDATE', [branchId, pid], conn)
             if (!row) fail(400, `สาขานี้ไม่มีสินค้า #${pid}`)
@@ -158,20 +172,23 @@ router.post('/branches/:id/stock-count', authCheck, requireRole('branch'), handl
 
 // บันทึกของเสีย/หมดอายุ (reason = waste)
 router.post('/branches/:id/waste', authCheck, requireRole('branch'), handle(async (req, res) => {
-    const branchId = Number(req.params.id)
+    const branchId = idOf(req.params.id)
     assertBranchAccess(req.user, branchId)
     const pid = posInt(req.body?.product_id, 'product_id')
     const qty = posInt(req.body?.qty, 'qty')
     const why = { expired: 'หมดอายุ', damaged: 'เสียหาย', other: 'อื่น ๆ' }[req.body?.reason]
     if (!why) fail(400, 'reason ต้องเป็น expired, damaged หรือ other')
 
+    const memo = note(req.body?.note)
+
     await transaction(async (conn) => {
+        await one('SELECT id FROM branch WHERE id = ? FOR UPDATE', [branchId], conn)
         const row = await one('SELECT qty FROM branch_stock WHERE branch_id = ? AND product_id = ? FOR UPDATE', [branchId, pid], conn)
         if (!row) fail(400, 'สาขานี้ไม่มีสินค้านี้')
         await query('UPDATE branch_stock SET qty = qty - ? WHERE branch_id = ? AND product_id = ?', [qty, branchId, pid], conn)
         await query(
             "INSERT INTO stock_movement (branch_id, product_id, `change`, reason, user_id, note) VALUES (?, ?, ?, 'waste', ?, ?)",
-            [branchId, pid, -qty, req.user.id, [why, req.body?.note].filter(Boolean).join(' · ').slice(0, 255)],
+            [branchId, pid, -qty, req.user.id, [why, memo].filter(Boolean).join(' · ').slice(0, 255)],
             conn
         )
         await checkLowStock(conn, branchId, [pid])

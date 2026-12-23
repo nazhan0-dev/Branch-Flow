@@ -1,6 +1,6 @@
 const router = require('express').Router()
 const { query, one } = require('../config/db')
-const { handle } = require('../config/errors')
+const { fail, handle, idOf } = require('../config/errors')
 const { authCheck, requireRole, assertBranchAccess } = require('../middlewares/auth')
 const { ensureSummaries } = require('../services/summary')
 
@@ -34,7 +34,7 @@ router.post('/notifications/read-all', authCheck, handle(async (req, res) => {
 // อ่านทีละรายการ (เช่นกดกล่องแจ้งเตือนที่เด้งขึ้นมา) — ทำได้เฉพาะรายการที่ผู้ใช้คนนี้มีสิทธิ์เห็น
 router.post('/notifications/:id/read', authCheck, handle(async (req, res) => {
     const [w, p] = notifWhere(req.user)
-    const r = await query(`UPDATE notification SET read_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${w} AND read_at IS NULL`, [Number(req.params.id), ...p])
+    const r = await query(`UPDATE notification SET read_at = UTC_TIMESTAMP(3) WHERE id = ? AND ${w} AND read_at IS NULL`, [idOf(req.params.id), ...p])
     res.json({ ok: true, updated: r.affectedRows })
 }))
 
@@ -96,8 +96,9 @@ router.get('/dashboard/overview', authCheck, requireRole('admin', 'executive'), 
 
 // ภาพรวมของสาขาเดียว
 router.get('/dashboard/branch/:id', authCheck, handle(async (req, res) => {
-    const branchId = Number(req.params.id)
+    const branchId = idOf(req.params.id)
     assertBranchAccess(req.user, branchId)
+    if (!(await one('SELECT id FROM branch WHERE id = ?', [branchId]))) fail(404, 'ไม่พบสาขา')
     const [branch, stock, outNames, draft, incoming, recent, onTime] = await Promise.all([
         one('SELECT id, code, name, region FROM branch WHERE id = ?', [branchId]),
         one('SELECT SUM(qty <= 0) AS outItems, SUM(qty > 0 AND qty <= reorder_point) AS lowItems, COUNT(*) AS totalItems FROM branch_stock WHERE branch_id = ?', [branchId]),
@@ -178,8 +179,9 @@ const wasteByKind = (branchId, from, to) =>
     })
 
 router.get('/dashboard/branch/:id/sales', authCheck, handle(async (req, res) => {
-    const branchId = Number(req.params.id)
+    const branchId = idOf(req.params.id)
     assertBranchAccess(req.user, branchId)
+    if (!(await one('SELECT id FROM branch WHERE id = ?', [branchId]))) fail(404, 'ไม่พบสาขา')
     const days = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7
     const now = new Date()
     const today = bkkDayStart()

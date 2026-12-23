@@ -20,11 +20,11 @@ const decimal = (v, field, { min = 0, max, gt } = {}) => {
     return n
 }
 
-// รหัสผ่าน 8–72 ตัว (bcrypt ใช้ได้แค่ 72 ไบต์แรก)
+// รหัสผ่าน 8 ตัวขึ้นไป ไม่เกิน 72 ไบต์ (bcrypt ใช้แค่ 72 ไบต์แรก อักษรไทย 1 ตัว = 3 ไบต์)
 const password = (v) => {
     const s = typeof v === 'string' ? v : ''
     if (s.length < 8) fail(400, 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร')
-    if (s.length > 72) fail(400, 'รหัสผ่านยาวเกิน 72 ตัวอักษร')
+    if (Buffer.byteLength(s) > 72) fail(400, 'รหัสผ่านยาวเกินไป (ไม่เกิน 72 ตัวอักษรอังกฤษ หรือ 24 ตัวอักษรไทย)')
     return s
 }
 
@@ -43,4 +43,17 @@ const phone = (v) => {
     return s
 }
 
-module.exports = { text, decimal, password, email, phone }
+// หมายเหตุ (ไม่บังคับ): รับข้อความหรือตัวเลข ตัดให้พอดีคอลัมน์ · ไม่ใส่ = ''
+const note = (v, max = 255) => {
+    if (v === undefined || v === null) return ''
+    if (typeof v !== 'string' && typeof v !== 'number') fail(400, 'หมายเหตุต้องเป็นข้อความ')
+    return String(v).slice(0, max)
+}
+
+// true / false แท้เท่านั้น ("true" หรือ 1 = 400) กันค่าผิดชนิดถูกตีความเป็น "ปิด"
+const bool = (v, field) => {
+    if (typeof v !== 'boolean') fail(400, `ระบุ ${field} เป็น true/false`)
+    return v
+}
+
+module.exports = { text, decimal, password, email, phone, note, bool }
