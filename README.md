@@ -4,6 +4,16 @@
 
 ### ภาพตัวอย่าง
 
+**หน้าแรก** เลื่อนลงแล้วฉากเปลี่ยนจากพระอาทิตย์ตกเป็นเมืองกลางคืน พร้อมอธิบายขั้นตอนการทำงาน
+
+<img alt="หน้าแรก: รถ BranchFlow กับแผนที่เส้นทางไปสาขา" src="docs/images/landing.webp" />
+
+<img alt="หน้าแรก: ขั้นตอนการทำงานในฉากเมืองกลางคืน" src="docs/images/landing-night.webp" />
+
+**เข้าสู่ระบบ**
+
+<img alt="หน้าเข้าสู่ระบบ" src="docs/images/login.webp" />
+
 **Dashboard สาขา**
 
 <img width="1535" height="738" alt="Dashboard สาขา" src="https://github.com/user-attachments/assets/72b1194a-94b9-40cb-b6ff-679f018d837f" />
@@ -27,7 +37,7 @@
 
 ## Tech stack
 
-- **Frontend:** React 19 + Vite, Tailwind CSS v4, React Router 7, Zustand, Axios, Socket.io client, Leaflet + OpenStreetMap (เส้นทางถนนจาก OSRM)
+- **Frontend:** React 19 + Vite, Tailwind CSS v4, React Router 7, Zustand, Axios, Socket.io client, Leaflet + OpenStreetMap (เส้นทางถนนจาก OSRM), ฟอนต์ติดตั้งในโปรเจกต์ผ่าน Fontsource
 - **Backend:** Node.js + Express 5, Socket.io, JWT ใน httpOnly cookie, bcryptjs
 - **Database:** MySQL 8 (หรือ MariaDB 10.6+)
 
@@ -35,15 +45,17 @@
 
 ```
 branch-logistics/
+├── docs/images/            ภาพประกอบ README
 ├── client/                 React (Vite)
+│   ├── public/landing/     ภาพฉากของหน้าแรกและหน้าเข้าสู่ระบบ (รถ, ภูเขา, ถนน, เมือง, แผนที่)
 │   └── src/
 │       ├── api/            axios instance
-│       ├── components/     Layout, TripMap, NotificationBell, ui, accounts (ฟอร์มบัญชีที่ใช้ร่วมกัน)
-│       ├── lib/            socket, useApi, format
+│       ├── components/     Layout, TripMap, NotificationBell, LandingTruck (รถในฉาก), ui, accounts (ฟอร์มบัญชีที่ใช้ร่วมกัน)
+│       ├── lib/            socket, useApi, format, thailandMap (พิกัดบนแผนที่หน้าแรก)
 │       ├── store/          auth (Zustand)
-│       └── pages/          branch / admin / driver / exec
+│       └── pages/          Landing + LandingDrive (หน้าแรก), Login, branch / admin / driver / exec
 └── server/                 Express API
-    ├── config/             db pool, error helpers, validate (ตรวจข้อมูลฟอร์ม)
+    ├── config/             db pool, dbOptions (ตัวเลือกการต่อ MySQL), error helpers, validate (ตรวจข้อมูลฟอร์ม)
     ├── middlewares/        auth (JWT cookie, role, branch scope)
     ├── routes/             auth, branches, branchAdmin, requests, trips, warehouse, dashboard, fleet
     ├── services/           replenish (ร่างคำขออัตโนมัติ), geo (ETA), notify, realtime, migrate, loginLimit
@@ -265,5 +277,7 @@ erDiagram
 
 ## หมายเหตุ
 
+- **MySQL คนละเครื่องกับ server:** ถ้าบัญชี MySQL ใช้ `caching_sha2_password` (ค่าปกติของ MySQL 8) ต้องต่อผ่าน TLS ไม่อย่างนั้น `mysql2` จะไม่ยอมเชื่อมต่อและ API ตอบ "Server Error" ส่วน MySQL ในเครื่องเดียวกัน (`localhost`) ใช้ได้เลย (ดู `server/config/dbOptions.js`)
+- หน้าแรกและหน้าเข้าสู่ระบบลดอนิเมชันให้เองเมื่อผู้ใช้ตั้งค่า "ลดการเคลื่อนไหว" ในเครื่อง
 - GPS จริงบนมือถือต้องเปิดเว็บผ่าน **https** (หรือ localhost) เบราว์เซอร์ถึงจะให้สิทธิ์ตำแหน่ง
 - แผนที่และเส้นทางใช้บริการสาธารณะของ OpenStreetMap / OSRM ซึ่งเหมาะกับการทดลอง ถ้าใช้งานจริงควรใช้ผู้ให้บริการแบบเสียเงินหรือ host เอง
