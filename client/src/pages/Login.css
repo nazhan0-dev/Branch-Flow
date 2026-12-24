@@ -1,0 +1,60 @@
+/* ===== ลูกเล่นหน้าเข้าสู่ระบบ (โครงหน้าอยู่ใน Login.jsx) ===== */
+
+/* พื้นหลัง: ฉากเย็นของหน้าแรก + รถวิ่งผ่านทุก 15 วินาที (วิ่งจริง 8 วินาทีแรกของรอบ) */
+.lg-bg { --dusk: 1; --tw: min(56vw, 900px); position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #0b1212; animation: bl-fade 0.8s ease backwards; }
+.lg-bg::after { content: ''; position: absolute; inset: 0; background: 
+    radial-gradient(46vw 60vh at 22% 62%, rgb(24 122 78 / 0.2), transparent),
+    linear-gradient(rgb(4 24 28 / 0.35), transparent 35%, transparent 80%, rgb(4 18 23 / 0.6)); }
+@keyframes lg-pass { 0% { transform: translateX(-104%); } 54%, 100% { transform: translateX(104vw); } }
+@keyframes lg-spin { to { transform: rotate(360deg); } }
+.lg-truck { position: absolute; left: 0; bottom: 8%; width: var(--tw); animation: lg-pass 15s linear 0.6s infinite backwards; }
+.lg-truck .dr-rim { animation: lg-spin 0.45s linear infinite; }
+.lg-bg .dr-dash { top: 94%; } /* เส้นประอยู่ใต้ล้อ ไม่ให้รถวิ่งทับ */
+@media (max-aspect-ratio: 1/1) { .lg-bg { --tw: min(120vw, 640px); } }
+@media (prefers-reduced-motion: reduce) { .lg-truck { animation: none; left: 2vw; } }
+
+/* แสงบนการ์ด: ดวงอาทิตย์อยู่หลังขอบขวา (74% ของจอ) → ขอบขวาล่างอุ่น ฝั่งซ้ายบนอยู่ในเงาฟ้าเขียว เงาทอดไปทางซ้าย */
+.lg-card { background: linear-gradient(300deg, #ffeeda, #fffaf3 34%, #fff 62%); box-shadow: -26px 34px 80px rgb(3 22 26 / 0.55), 14px 6px 70px rgb(255 178 98 / 0.42), 0 2px 10px rgb(3 22 26 / 0.25); }
+.lg-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; background: linear-gradient(300deg, #ffc77f, rgb(255 226 178 / 0.75) 30%, rgb(255 255 255 / 0.15) 60%, rgb(150 230 205 / 0.4)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.lg-panel { background: radial-gradient(90% 60% at 104% 88%, rgb(255 190 104 / 0.34), transparent), linear-gradient(150deg, #0d5f4c, #17874f 46%, #22a45d 88%); }
+
+/* แผงเขียว: แสงตามเมาส์ และวงกลมขยับสวนกันให้มีมิติ (--x/--y 0→1 จาก onMove) */
+.lg-spot { background: radial-gradient(circle 260px at calc(var(--x, 0.5) * 195%) calc(var(--y, 0.3) * 100%), rgb(255 238 206 / 0.2), transparent); }
+.lg-near { translate: calc((var(--x, 0.5) - 0.5) * -44px) calc((var(--y, 0.5) - 0.5) * -36px); transition: translate 0.5s var(--ease-out); }
+.lg-far { translate: calc((var(--x, 0.5) - 0.5) * 34px) calc((var(--y, 0.5) - 0.5) * 28px); transition: translate 0.7s var(--ease-out); }
+
+/* จุดบนเส้นทาง: พลิกเป็นเครื่องหมายถูกเมื่อกรอกช่องนั้นแล้ว */
+.lg-done { transform-box: fill-box; transform-origin: center; transform: scale(0); transition: transform 0.5s cubic-bezier(0.3, 1.7, 0.5, 1); }
+.lg-done.is-on { transform: scale(1); }
+.lg-done path { fill: none; stroke: #8ff0b8; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.35s 0.2s; }
+.lg-done.is-on path { stroke-dashoffset: 0; }
+
+/* จุดเด่น 3 ข้อ: ไอคอนสว่างไล่กันทีละข้อ ชี้แล้วพลิกเป็นพื้นขาว */
+@keyframes lg-glow { 0%, 22%, 100% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0); scale: 1; } 8% { box-shadow: 0 0 0 5px rgb(255 255 255 / 0.18); scale: 1.08; } }
+.lg-icon { animation: lg-glow 6s ease-in-out calc(2s + var(--i) * 2s) infinite; transition: background-color 0.25s, color 0.25s, rotate 0.5s cubic-bezier(0.3, 1.7, 0.5, 1); }
+.lg-feature > span:last-child { transition: translate 0.35s var(--ease-out); }
+.lg-feature:hover .lg-icon { background: #fff; color: var(--color-brand); rotate: -8deg; }
+.lg-feature:hover > span:last-child { translate: 4px 0; }
+
+/* ช่องกรอก */
+.lg-field { transition: border-color 0.2s, box-shadow 0.25s; }
+.lg-field > svg { transition: color 0.2s, transform 0.45s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.lg-field:focus-within { border-color: var(--color-brand); box-shadow: 0 0 0 4px rgb(34 164 93 / 0.13); }
+.lg-field:focus-within > svg { color: var(--color-brand-ink); transform: scale(1.14) rotate(-6deg); }
+.lg-field input::-ms-reveal { display: none; } /* Edge มีไอคอนตาของตัวเอง ซ้ำกับปุ่มเรา */
+@keyframes lg-blink { from { transform: scaleY(0.1); } }
+.lg-swap { animation: lg-blink 0.25s var(--ease-out); }
+
+/* ปุ่ม: ชี้แล้วแสงกวาดผ่าน ลูกศรขยับ · ระหว่างรอ รถวิ่งบนถนนในปุ่ม */
+.lg-go { position: relative; overflow: hidden; }
+.lg-go::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.22), transparent); transform: translateX(-110%); }
+.lg-go:hover::before { transform: translateX(260%); transition: transform 0.8s var(--ease-out); }
+.lg-go > svg { transition: transform 0.3s var(--ease-out); }
+.lg-go:hover > svg { transform: translateX(5px); }
+.lg-go:disabled { opacity: 1; }
+@keyframes lg-road { to { transform: translateX(-28px); } }
+.lg-go:disabled::after { content: ''; position: absolute; left: 0; right: -28px; bottom: 7px; height: 2px; background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.45) 0 14px, transparent 14px 28px); animation: lg-road 0.35s linear infinite; }
+@keyframes lg-bob { 50% { transform: translate(3px, -1px); } }
+.lg-go > .lg-go-truck { animation: lg-bob 0.5s ease-in-out infinite; }
+.lg-go-truck rect:last-of-type { fill: #22a45d; } /* หัวรถดำมองไม่เห็นบนปุ่มดำ */
+.lg-card.is-loading .bl-dash { animation-duration: 0.35s, 0.6s; }

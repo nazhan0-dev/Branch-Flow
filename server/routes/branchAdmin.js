@@ -2,7 +2,7 @@ const router = require('express').Router()
 const bcrypt = require('bcryptjs')
 const { query, one, transaction } = require('../config/db')
 const { fail, handle, posInt } = require('../config/errors')
-const { text, password, email, phone } = require('../config/validate')
+const { text, password, email, phone, bool } = require('../config/validate')
 const { authCheck, requireRole } = require('../middlewares/auth')
 const { checkLowStock } = require('../services/replenish')
 const { notify } = require('../services/notify')
@@ -110,7 +110,7 @@ router.patch('/branches/:id', authCheck, requireRole('admin'), handle(async (req
             await query(`UPDATE branch SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...cols.map((c) => f[c]), id], conn)
         }
         if ('active' in body) {
-            const active = body.active === true
+            const active = bool(body.active, 'active')
             if (!active && b.active) {
                 const busy = await one("SELECT COUNT(*) AS n FROM replenish_request WHERE branch_id = ? AND status IN ('approved','in_transit')", [id], conn)
                 if (Number(busy.n)) fail(409, `${b.name} มีของที่อนุมัติแล้วหรือกำลังส่ง ${busy.n} คำขอ ส่งให้เสร็จหรือยกเลิกก่อนปิดสาขา`)
@@ -146,10 +146,10 @@ const loadStaff = async (id, conn) => {
 // ปิด-เปิดบัญชีพนักงาน (ปิดแล้วล็อกอินไม่ได้ทันที session เดิมใช้ไม่ได้)
 router.patch('/branch-users/:id', authCheck, requireRole('admin'), handle(async (req, res) => {
     const id = posInt(req.params.id, 'id')
-    if (typeof req.body?.enabled !== 'boolean') fail(400, 'ระบุ enabled เป็น true/false')
+    const enabled = bool(req.body?.enabled, 'enabled')
     const u = await transaction(async (conn) => {
         const s = await loadStaff(id, conn)
-        await query('UPDATE user SET enabled = ? WHERE id = ?', [req.body.enabled ? 1 : 0, id], conn)
+        await query('UPDATE user SET enabled = ? WHERE id = ?', [enabled ? 1 : 0, id], conn)
         return s
     })
     changed(u.branch_id)

@@ -6,6 +6,7 @@ import { AUTH_SIGNAL, HOME, useAuth } from './store/auth'
 import Layout from './components/Layout'
 import { Loading } from './components/ui'
 import Login from './pages/Login'
+import Landing from './pages/Landing'
 import BranchDashboard from './pages/branch/Dashboard'
 import BranchStock from './pages/branch/Stock'
 import BranchRequests from './pages/branch/Requests'
@@ -84,6 +85,8 @@ export default function App() {
 
     return (
         <Routes>
+            {/* หน้าแรกก่อนเข้าสู่ระบบ: ล็อกอินอยู่แล้วข้ามไปหน้าของบทบาทเลย */}
+            <Route path="/" element={user ? <Navigate to={HOME[user.role]} replace /> : <Landing />} />
             <Route path="/login" element={user ? <Navigate to={HOME[user.role]} replace /> : <Login />} />
 
             <Route path="/branch" element={<Guard roles={B}><BranchDashboard /></Guard>} />
@@ -122,7 +125,7 @@ export default function App() {
             <Route path="/exec/branches" element={<Guard roles={E}><Branches viewer="executive" /></Guard>} />
             <Route path="/exec/branches/:id" element={<Guard roles={E}><Branches viewer="executive" /></Guard>} />
 
-            <Route path="*" element={<Navigate to={user ? HOME[user.role] : '/login'} replace />} />
+            <Route path="*" element={<Navigate to={user ? HOME[user.role] : '/'} replace />} />
         </Routes>
     )
 }

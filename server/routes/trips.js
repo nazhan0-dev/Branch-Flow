@@ -1,10 +1,11 @@
 const router = require('express').Router()
 const { query, one, transaction } = require('../config/db')
-const { fail, handle, posInt } = require('../config/errors')
+const { fail, handle, posInt, idOf } = require('../config/errors')
+const { text } = require('../config/validate')
 const { authCheck, requireRole } = require('../middlewares/auth')
 const { notify } = require('../services/notify')
 const { emit } = require('../services/realtime')
-const { tripCode } = require('../services/codes')
+const { tripCode, tempCode } = require('../services/codes')
 const { estimateEtas } = require('../services/geo')
 
 const ACTIVE = ['assigned', 'accepted', 'on_route']
@@ -85,7 +86,7 @@ router.post('/trips', authCheck, requireRole('admin'), handle(async (req, res) =
         const totalKg = reqs.reduce((s, r) => s + Number(r.kg || 0), 0)
         if (totalKg > vehicle.capacity_kg) fail(409, `น้ำหนักรวม ${Math.round(totalKg)} กก. เกินความจุรถ ${vehicle.capacity_kg} กก.`)
 
-        const ins = await query('INSERT INTO trip (code, driver_id, vehicle_id, created_by) VALUES (?, ?, ?, ?)', ['tmp', driverId, vehicleId, req.user.id], conn)
+        const ins = await query('INSERT INTO trip (code, driver_id, vehicle_id, created_by) VALUES (?, ?, ?, ?)', [tempCode(), driverId, vehicleId, req.user.id], conn)
         const code = tripCode(ins.insertId)
         await query('UPDATE trip SET code = ? WHERE id = ?', [code, ins.insertId], conn)
         await query('INSERT INTO trip_stop (trip_id, request_id, seq) VALUES ?', [requestIds.map((rid, i) => [ins.insertId, rid, i + 1])], conn)
@@ -127,7 +128,7 @@ router.get('/trips', authCheck, handle(async (req, res) => {
 }))
 
 router.get('/trips/:id', authCheck, handle(async (req, res) => {
-    const t = await loadTrip(Number(req.params.id), req.user)
+    const t = await loadTrip(idOf(req.params.id), req.user)
     const driver = await one('SELECT id, name, phone FROM user WHERE id = ?', [t.driver_id])
     const vehicle = await one('SELECT id, plate, type, capacity_kg AS capacityKg FROM vehicle WHERE id = ?', [t.vehicle_id])
     let stops = await query(
@@ -163,7 +164,7 @@ router.post('/trips/:id/cancel', authCheck, requireRole('admin'), handle(async (
     const reason = String(req.body?.reason || '').trim().slice(0, 200)
     if (!reason) fail(400, 'ระบุเหตุผลที่ยกเลิก')
     const out = await transaction(async (conn) => {
-        const t = await loadTrip(Number(req.params.id), req.user, conn, true)
+        const t = await loadTrip(idOf(req.params.id), req.user, conn, true)
         if (!['assigned', 'accepted'].includes(t.status)) fail(409, t.status === 'on_route' ? 'รถออกจากคลังแล้ว ยกเลิกเที่ยวไม่ได้' : 'เที่ยวนี้ปิดไปแล้ว')
         const stops = await query('SELECT ts.request_id, r.code, r.branch_id FROM trip_stop ts JOIN replenish_request r ON r.id = ts.request_id WHERE ts.trip_id = ?', [t.id], conn)
         await query('DELETE FROM trip_stop WHERE trip_id = ?', [t.id], conn)
@@ -179,12 +180,12 @@ router.post('/trips/:id/cancel', authCheck, requireRole('admin'), handle(async (
 
 router.post('/trips/:id/accept', authCheck, requireRole('driver'), handle(async (req, res) => {
     await transaction(async (conn) => {
-        const t = await loadTrip(Number(req.params.id), req.user, conn, true)
+        const t = await loadTrip(idOf(req.params.id), req.user, conn, true)
         if (t.status !== 'assigned') fail(409, 'รับงานนี้ไปแล้ว')
         await query("UPDATE trip SET status = 'accepted' WHERE id = ?", [t.id], conn)
         await notify({ role: 'admin' }, 'trip_accepted', `${req.user.name} รับงาน ${t.code} แล้ว`, `/admin/trips/${t.id}`, conn)
     })
-    emit('ops', 'trip_changed', { tripId: Number(req.params.id) })
+    emit('ops', 'trip_changed', { tripId: idOf(req.params.id) })
     res.json({ ok: true, status: 'accepted' })
 }))
 
@@ -195,7 +196,7 @@ router.post('/trips/:id/accept', authCheck, requireRole('driver'), handle(async 
  */
 router.post('/trips/:id/start', authCheck, requireRole('driver'), handle(async (req, res) => {
     const out = await transaction(async (conn) => {
-        const t = await loadTrip(Number(req.params.id), req.user, conn, true)
+        const t = await loadTrip(idOf(req.params.id), req.user, conn, true)
         if (t.status !== 'accepted') fail(409, t.status === 'assigned' ? 'กดรับงานก่อนออกเดินทาง' : 'เที่ยวนี้ออกเดินทางไปแล้ว')
         const busy = await one("SELECT code FROM trip WHERE driver_id = ? AND status = 'on_route' AND id <> ?", [req.user.id, t.id], conn)
         if (busy) fail(409, `ยังมีเที่ยว ${busy.code} ที่ส่งไม่เสร็จ`)
@@ -239,11 +240,15 @@ router.post('/trips/:id/start', authCheck, requireRole('driver'), handle(async (
  * ส่งต่อแบบ real-time เฉพาะ ops และสาขาที่ยังรอของจากเที่ยวนี้
  */
 router.post('/trips/:id/location', authCheck, requireRole('driver'), handle(async (req, res) => {
-    const lat = Number(req.body?.lat)
-    const lng = Number(req.body?.lng)
+    // null / '' แปลงเป็น 0 ได้ → ต้องกันไว้ ไม่งั้นรถไปโผล่ที่พิกัด 0,0
+    const num = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN)
+    const lat = num(req.body?.lat)
+    const lng = num(req.body?.lng)
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) fail(400, 'พิกัดไม่ถูกต้อง')
-    const speed = Number.isFinite(Number(req.body?.speed)) ? Number(req.body.speed) : null
-    const t = await loadTrip(Number(req.params.id), req.user)
+    // ความเร็วเป็นข้อมูลเสริม: ค่าที่เป็นไปไม่ได้ให้เก็บเป็น null แต่ยังรับพิกัด
+    const kmh = num(req.body?.speed)
+    const speed = kmh >= 0 && kmh <= 300 ? kmh : null
+    const t = await loadTrip(idOf(req.params.id), req.user)
     if (t.status !== 'on_route') fail(409, 'ส่งพิกัดได้เฉพาะตอนกำลังเดินทาง')
     await query('INSERT INTO location_ping (trip_id, lat, lng, speed) VALUES (?, ?, ?, ?)', [t.id, lat, lng, speed])
     const payload = { tripId: t.id, code: t.code, lat, lng, speed, at: new Date().toISOString() }
@@ -252,17 +257,20 @@ router.post('/trips/:id/location', authCheck, requireRole('driver'), handle(asyn
 }))
 
 router.post('/trips/:id/stops/:stopId/arrive', authCheck, requireRole('driver'), handle(async (req, res) => {
+    const link = req.body?.proof_url ?? ''
+    if (typeof link !== 'string') fail(400, 'ลิงก์รูปหลักฐานต้องเป็นข้อความ')
+    const proof = text(link, 'ลิงก์รูปหลักฐาน', 255, { optional: true })
     const out = await transaction(async (conn) => {
-        const t = await loadTrip(Number(req.params.id), req.user, conn, true)
+        const t = await loadTrip(idOf(req.params.id), req.user, conn, true)
         if (t.status !== 'on_route') fail(409, 'ต้องออกเดินทางก่อน')
         const stop = await one(
             'SELECT ts.*, r.branch_id, r.code, b.name FROM trip_stop ts JOIN replenish_request r ON r.id = ts.request_id JOIN branch b ON b.id = r.branch_id WHERE ts.id = ? AND ts.trip_id = ? FOR UPDATE',
-            [Number(req.params.stopId), t.id],
+            [idOf(req.params.stopId, 'stopId'), t.id],
             conn
         )
         if (!stop) fail(404, 'ไม่พบจุดส่ง')
         if (stop.status !== 'pending') fail(409, 'กดถึงจุดนี้ไปแล้ว')
-        await query("UPDATE trip_stop SET status = 'arrived', arrived_at = UTC_TIMESTAMP(3), proof_url = ? WHERE id = ?", [req.body?.proof_url || null, stop.id], conn)
+        await query("UPDATE trip_stop SET status = 'arrived', arrived_at = UTC_TIMESTAMP(3), proof_url = ? WHERE id = ?", [proof, stop.id], conn)
         await notify({ role: 'branch', branchId: stop.branch_id }, 'truck_arrived', `รถ ${t.code} ถึงสาขาแล้ว · กรุณานับและยืนยันรับของ ${stop.code}`, `/branch/receive/${stop.request_id}`, conn)
         return { branchId: stop.branch_id, tripId: t.id }
     })

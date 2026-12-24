@@ -1,10 +1,11 @@
 const router = require('express').Router()
 const { query, one, transaction } = require('../config/db')
-const { fail, handle, posInt } = require('../config/errors')
+const { fail, handle, posInt, idOf } = require('../config/errors')
+const { note } = require('../config/validate')
 const { authCheck, requireRole, assertBranchAccess } = require('../middlewares/auth')
 const { notify } = require('../services/notify')
 const { emit } = require('../services/realtime')
-const { requestCode } = require('../services/codes')
+const { requestCode, tempCode } = require('../services/codes')
 
 const STATUSES = ['draft', 'pending', 'approved', 'in_transit', 'received', 'rejected', 'cancelled']
 
@@ -20,7 +21,7 @@ const parseItems = (items, field = 'qty', allowZero = false) => {
     if (!Array.isArray(items) || !items.length) fail(400, 'ต้องมีรายการสินค้าอย่างน้อย 1 รายการ')
     const map = new Map()
     for (const it of items) {
-        const pid = posInt(it.product_id, 'product_id')
+        const pid = posInt(it?.product_id, 'product_id')
         if (map.has(pid)) fail(400, `สินค้า #${pid} ซ้ำในรายการ`)
         map.set(pid, posInt(it[field], field, { allowZero }))
     }
@@ -37,7 +38,7 @@ router.get('/requests', authCheck, handle(async (req, res) => {
         fail(403, 'ไม่มีสิทธิ์ดูคำขอ')
     } else if (req.query.branch_id) {
         where.push('r.branch_id = ?')
-        params.push(Number(req.query.branch_id))
+        params.push(idOf(req.query.branch_id, 'branch_id'))
     }
     if (req.query.status) {
         const list = String(req.query.status).split(',').filter((s) => STATUSES.includes(s))
@@ -73,7 +74,7 @@ router.get('/requests', authCheck, handle(async (req, res) => {
 
 router.get('/requests/:id', authCheck, handle(async (req, res) => {
     if (req.user.role === 'driver') fail(403, 'ไม่มีสิทธิ์ดูคำขอ')
-    const r = await loadRequest(Number(req.params.id), req.user)
+    const r = await loadRequest(idOf(req.params.id), req.user)
     const items = await query(
         `SELECT ri.product_id AS productId, p.sku, p.name, p.unit,
                 ri.qty_requested AS qtyRequested, ri.qty_approved AS qtyApproved,
@@ -102,6 +103,7 @@ router.post('/requests', authCheck, requireRole('branch', 'admin'), handle(async
     const branchId = req.user.role === 'branch' ? req.user.branchId : posInt(req.body?.branch_id, 'branch_id')
     const items = parseItems(req.body?.items)
     const priority = req.body?.priority === 'urgent' ? 'urgent' : 'normal'
+    const memo = note(req.body?.note)
 
     const created = await transaction(async (conn) => {
         const br = await one('SELECT active, is_warehouse FROM branch WHERE id = ?', [branchId], conn)
@@ -111,8 +113,8 @@ router.post('/requests', authCheck, requireRole('branch', 'admin'), handle(async
         if (found.length !== items.size) fail(400, 'มีรหัสสินค้าที่ไม่มีในระบบ')
         const ins = await query(
             `INSERT INTO replenish_request (code, branch_id, source, status, priority, note, created_by, submitted_at)
-             VALUES ('tmp', ?, ?, 'pending', ?, ?, ?, UTC_TIMESTAMP(3))`,
-            [branchId, req.user.role === 'branch' ? 'branch' : 'hq', priority, (req.body?.note || '').slice(0, 255) || null, req.user.id],
+             VALUES (?, ?, ?, 'pending', ?, ?, ?, UTC_TIMESTAMP(3))`,
+            [tempCode(), branchId, req.user.role === 'branch' ? 'branch' : 'hq', priority, memo || null, req.user.id],
             conn
         )
         const code = requestCode(ins.insertId)
@@ -132,10 +134,12 @@ router.post('/requests', authCheck, requireRole('branch', 'admin'), handle(async
 // สาขาแก้ร่างหรือคำขอที่ยังไม่อนุมัติ: จำนวน 0 = เอาออก
 router.patch('/requests/:id', authCheck, requireRole('branch'), handle(async (req, res) => {
     await transaction(async (conn) => {
-        const r = await loadRequest(Number(req.params.id), req.user, conn, true)
+        const r = await loadRequest(idOf(req.params.id), req.user, conn, true)
         if (!['draft', 'pending'].includes(r.status)) fail(409, 'แก้ไขได้เฉพาะคำขอที่ยังไม่อนุมัติ')
         if (req.body?.items) {
             const items = parseItems(req.body.items, 'qty', true)
+            const found = await query('SELECT id FROM product WHERE id IN (?)', [[...items.keys()]], conn)
+            if (found.length !== items.size) fail(400, 'มีรหัสสินค้าที่ไม่มีในระบบ')
             for (const [pid, qty] of items) {
                 if (qty === 0) await query('DELETE FROM request_item WHERE request_id = ? AND product_id = ?', [r.id, pid], conn)
                 else await query(
@@ -148,7 +152,7 @@ router.patch('/requests/:id', authCheck, requireRole('branch'), handle(async (re
             if (!left.n) fail(400, 'คำขอต้องมีอย่างน้อย 1 รายการ')
         }
         if (req.body?.priority) await query('UPDATE replenish_request SET priority = ? WHERE id = ?', [req.body.priority === 'urgent' ? 'urgent' : 'normal', r.id], conn)
-        if (req.body?.note !== undefined) await query('UPDATE replenish_request SET note = ? WHERE id = ?', [String(req.body.note).slice(0, 255) || null, r.id], conn)
+        if (req.body?.note !== undefined) await query('UPDATE replenish_request SET note = ? WHERE id = ?', [note(req.body.note) || null, r.id], conn)
     })
     res.json({ ok: true })
 }))
@@ -156,7 +160,7 @@ router.patch('/requests/:id', authCheck, requireRole('branch'), handle(async (re
 // สาขายืนยันร่างที่ระบบสร้าง → ส่งเข้าคลัง
 router.post('/requests/:id/submit', authCheck, requireRole('branch'), handle(async (req, res) => {
     const r = await transaction(async (conn) => {
-        const r = await loadRequest(Number(req.params.id), req.user, conn, true)
+        const r = await loadRequest(idOf(req.params.id), req.user, conn, true)
         if (r.status !== 'draft') fail(409, 'คำขอนี้ถูกส่งไปแล้ว')
         await query("UPDATE replenish_request SET status = 'pending', submitted_at = UTC_TIMESTAMP(3), created_by = ? WHERE id = ?", [req.user.id, r.id], conn)
         await notify({ role: 'admin' }, 'request_submitted', `${r.code} สาขายืนยันคำขอแล้ว${r.priority === 'urgent' ? ' (ด่วน)' : ''}`, `/admin/requests/${r.id}`, conn)
@@ -172,7 +176,7 @@ router.post('/requests/:id/submit', authCheck, requireRole('branch'), handle(asy
  */
 router.post('/requests/:id/approve', authCheck, requireRole('admin'), handle(async (req, res) => {
     const result = await transaction(async (conn) => {
-        const r = await loadRequest(Number(req.params.id), req.user, conn, true)
+        const r = await loadRequest(idOf(req.params.id), req.user, conn, true)
         if (r.status !== 'pending') fail(409, 'อนุมัติได้เฉพาะคำขอที่รออนุมัติ')
         // ล็อกแถวสาขาแบบอ่านร่วม: ถ้า Admin อีกคนกำลังปิดสาขานี้ จะรอจนปิดเสร็จแล้วเห็นว่าปิดแล้ว (กันปิดสาขาทั้งที่มีของเพิ่งอนุมัติ)
         const br = await one('SELECT active FROM branch WHERE id = ? LOCK IN SHARE MODE', [r.branch_id], conn)
@@ -218,7 +222,7 @@ router.post('/requests/:id/reject', authCheck, requireRole('admin'), handle(asyn
     const reason = String(req.body?.reason || '').trim()
     if (!reason) fail(400, 'ระบุเหตุผลที่ปฏิเสธ')
     await transaction(async (conn) => {
-        const r = await loadRequest(Number(req.params.id), req.user, conn, true)
+        const r = await loadRequest(idOf(req.params.id), req.user, conn, true)
         if (r.status !== 'pending') fail(409, 'ปฏิเสธได้เฉพาะคำขอที่รออนุมัติ')
         await query("UPDATE replenish_request SET status = 'rejected', note = ? WHERE id = ?", [reason.slice(0, 255), r.id], conn)
         await notify({ role: 'branch', branchId: r.branch_id }, 'request_rejected', `${r.code} ถูกปฏิเสธ: ${reason}`, `/branch/requests/${r.id}`, conn)
@@ -237,7 +241,7 @@ router.post('/requests/:id/reject', authCheck, requireRole('admin'), handle(asyn
 router.post('/requests/:id/cancel', authCheck, requireRole('branch', 'admin'), handle(async (req, res) => {
     const reason = String(req.body?.reason || '').trim().slice(0, 255)
     const out = await transaction(async (conn) => {
-        const r = await loadRequest(Number(req.params.id), req.user, conn, true)
+        const r = await loadRequest(idOf(req.params.id), req.user, conn, true)
         if (req.user.role === 'branch') {
             if (!['draft', 'pending'].includes(r.status)) fail(409, 'ยกเลิกได้เฉพาะคำขอที่ยังไม่อนุมัติ ถ้าอนุมัติแล้วให้ติดต่อคลังกลาง')
         } else {
@@ -271,15 +275,17 @@ router.post('/requests/:id/cancel', authCheck, requireRole('branch', 'admin'), h
  */
 router.post('/requests/:id/receive', authCheck, requireRole('branch'), handle(async (req, res) => {
     const out = await transaction(async (conn) => {
-        const r = await loadRequest(Number(req.params.id), req.user, conn, true)
+        const r = await loadRequest(idOf(req.params.id), req.user, conn, true)
         if (r.status !== 'in_transit') fail(409, 'คำขอนี้ยังไม่ได้อยู่ระหว่างจัดส่ง')
         const stop = await one('SELECT * FROM trip_stop WHERE request_id = ? FOR UPDATE', [r.id], conn)
         if (!stop || stop.status !== 'arrived') fail(409, 'รถยังไม่ถึงสาขา (คนขับต้องกด "ถึงสาขาแล้ว" ก่อน)')
 
         const items = await query('SELECT ri.product_id, ri.qty_approved, p.name FROM request_item ri JOIN product p ON p.id = ri.product_id WHERE request_id = ? AND qty_approved > 0', [r.id], conn)
         const given = new Map()
-        for (const it of req.body?.items || []) {
-            const pid = posInt(it.product_id, 'product_id')
+        const counted = req.body?.items ?? []
+        if (!Array.isArray(counted)) fail(400, 'items ต้องเป็นรายการสินค้า')
+        for (const it of counted) {
+            const pid = posInt(it?.product_id, 'product_id')
             given.set(pid, { good: posInt(it.qty_received, 'qty_received', { allowZero: true }), damaged: posInt(it.qty_damaged || 0, 'qty_damaged', { allowZero: true }) })
         }
         const issues = []

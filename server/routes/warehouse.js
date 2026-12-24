@@ -1,7 +1,7 @@
 const router = require('express').Router()
 const { query, one, transaction } = require('../config/db')
 const { fail, handle, posInt } = require('../config/errors')
-const { text, decimal } = require('../config/validate')
+const { text, decimal, note } = require('../config/validate')
 const { authCheck, requireRole } = require('../middlewares/auth')
 const { checkLowStock } = require('../services/replenish')
 const { emit } = require('../services/realtime')
@@ -55,11 +55,12 @@ router.get('/warehouse/allocation/:productId', authCheck, requireRole('admin'), 
 router.post('/warehouse/receive', authCheck, requireRole('admin'), handle(async (req, res) => {
     const pid = posInt(req.body?.product_id, 'product_id')
     const qty = posInt(req.body?.qty, 'qty')
+    const memo = note(req.body?.note) || 'รับของเข้าคลัง'
     await transaction(async (conn) => {
         const row = await one('SELECT product_id FROM warehouse_stock WHERE product_id = ? FOR UPDATE', [pid], conn)
         if (!row) fail(404, 'ไม่พบสินค้า')
         await query('UPDATE warehouse_stock SET qty = qty + ? WHERE product_id = ?', [qty, pid], conn)
-        await query("INSERT INTO stock_movement (branch_id, product_id, `change`, reason, user_id, note) VALUES (NULL, ?, ?, 'purchase', ?, ?)", [pid, qty, req.user.id, (req.body?.note || 'รับของเข้าคลัง').slice(0, 255)], conn)
+        await query("INSERT INTO stock_movement (branch_id, product_id, `change`, reason, user_id, note) VALUES (NULL, ?, ?, 'purchase', ?, ?)", [pid, qty, req.user.id, memo], conn)
     })
     res.status(201).json({ ok: true })
 }))
@@ -97,7 +98,7 @@ router.post('/products', authCheck, requireRole('admin'), handle(async (req, res
             await query("INSERT INTO stock_movement (branch_id, product_id, `change`, reason, user_id, note) VALUES (NULL, ?, ?, 'purchase', ?, 'สินค้าใหม่: สต็อกเริ่มต้น')", [pid, qty, req.user.id], conn)
         }
         // สาขาที่ปิดอยู่ก็ได้แถวสต็อกด้วย (เปิดกลับมาจะได้ครบ) แต่ร่างคำขอเฉพาะสาขาที่เปิด (checkLowStock ข้ามสาขาที่ปิด)
-        const branches = await query('SELECT id FROM branch WHERE is_warehouse = 0', [], conn)
+        const branches = await query('SELECT id FROM branch WHERE is_warehouse = 0 ORDER BY id FOR UPDATE', [], conn)
         if (branches.length) {
             await query('INSERT INTO branch_stock (branch_id, product_id, qty, reorder_point, max_qty) VALUES ?', [branches.map((br) => [br.id, pid, 0, reorderPoint, maxQty])], conn)
         }

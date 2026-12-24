@@ -1,0 +1,153 @@
+/* ===== หน้าจอแรก: ฉากรถวิ่งยามเย็น ===== */
+.dr {
+    --tw: min(135vw, 200vh); /* ความกว้างรถ */
+    --ground: 86%; /* ระดับล้อแตะถนน */
+    --nose: 62vw; /* หน้ารถจอดตรงไหนของจอ */
+    --deep: #0c332d;
+    --mint: #8ff0b8;
+    position: relative; height: 190vh; background: var(--deep);
+}
+.dr-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; isolation: isolate; color: #fff; }
+.dr-scene { position: absolute; inset: 0; }
+
+/* ---------- ฟ้า: บ่ายซ้อนด้วยเย็น แล้วมืดลงเมื่อเลื่อนออก (--night) ---------- */
+.dr-sky { position: absolute; inset: 0 0 20%; background: linear-gradient(#1f7f72, #5fb8a2 48%, #cfe9cf 86%, #f4f0d2); }
+.dr-sky-dusk { opacity: var(--dusk, 0); background: linear-gradient(#082530, #12494c 28%, #3f7a70 48%, #a08f6c 64%, #ee9a58 80%, #ffc583); }
+.dr-sun {
+    position: absolute; left: 74%; top: 44%; width: 120vh; height: 120vh; border-radius: 50%;
+    transform: translate(calc(-50% + var(--mx, 0) * -10px), calc(-50% + var(--dusk, 0) * 21vh));
+    background: radial-gradient(closest-side, #fffdf0 0 5.4%, rgb(255 236 180 / 0.9) 6.2%, rgb(255 205 124 / 0.5) 14%, rgb(255 170 92 / 0.2) 38%, transparent);
+}
+/* เมฆเรนเดอร์ให้แสงมาจากตำแหน่งดวงอาทิตย์ (74% ของความกว้าง) */
+@keyframes dr-drift { from { transform: scale(1.06) translateX(1.4%); } to { transform: scale(1.06) translateX(-1.4%); } }
+.dr-clouds { position: absolute; inset: 0 0 20%; background: url(/landing/clouds-dusk.webp) 74% 100% / cover; opacity: calc(0.45 + var(--dusk, 0) * 0.55); transform-origin: 74% 100%; animation: dr-drift 70s ease-in-out infinite alternate; }
+.dr-haze { position: absolute; inset: 56% 0 20%; background: linear-gradient(transparent, rgb(255 190 122 / 0.5)); }
+/* แสงฟุ้งหน้าทิวเขา ทำให้เขาดูอยู่ไกลจริง */
+.dr-bloom { position: absolute; left: 74%; top: 66%; width: 130vh; height: 62vh; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgb(255 190 110 / 0.55), rgb(255 160 90 / 0.18) 50%, transparent); mix-blend-mode: screen; opacity: var(--dusk, 0); }
+.dr-night { position: absolute; inset: 0; background: linear-gradient(#041217, #0a2c33 50%, #24383a 80%, #0a1416 80%); opacity: calc(var(--night, 0) * 0.82); }
+
+/* ---------- ชั้นที่วิ่งผ่าน: กว้างกว่าจอหนึ่งช่วงลาย แล้ววนด้วย transform ---------- */
+.dr-layer { position: absolute; left: 0; width: calc(100% + var(--tile) * 1px); background-repeat: repeat-x; background-size: calc(var(--tile) * 1px) 100%; will-change: transform; }
+.dr-hills { --tile: 2400; bottom: 21%; height: 270px; background-image: url(/landing/mountains.webp); }
+.dr-trees { --tile: 1840; bottom: 21%; height: 230px; background-image: url(/landing/trees.webp); }
+.dr-road { position: absolute; inset: 78.5% 0 0; background: url(/landing/road.webp) 0 0 / 100% 100%; }
+.dr-road::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: linear-gradient(90deg, rgb(255 214 160 / 0.2), rgb(255 226 170 / 0.9) 74%, rgb(255 214 160 / 0.3)); }
+.dr-rail {
+    --tile: 160; top: calc(78.5% - 26px); height: 30px;
+    background-image: linear-gradient(#ffd9a4 0 1px, #8d8c80 2px, #55605c 45%, #7b7b70 55%, #2d3835), linear-gradient(90deg, #1d2a28 7px, #c79b6c 8px, transparent 8px);
+    background-size: 160px 12px, 160px 30px; background-position: 0 4px, 0 0;
+}
+.dr-dash { --tile: 300; top: 90%; height: 6px; background-image: linear-gradient(90deg, transparent, rgb(255 238 210 / 0.75) 8px 142px, transparent 150px); }
+
+/* ---------- รถ ---------- */
+.dr-truck { position: absolute; left: calc(var(--nose) - var(--tw)); bottom: calc(100% - var(--ground)); width: var(--tw); will-change: transform; }
+/* เงาด้านบนอยู่ในฉากหลัง ไม่ทับแผนที่ · เงาด้านล่างทับรถเพื่อเชื่อมกับฉากถัดไป */
+.dr-scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(4 24 28 / 0.4), transparent 40%); }
+.dr-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 80%, rgb(4 18 23 / 0.82) 97%, #041217); }
+
+/* ---------- ข้อความ ---------- */
+.dr-nav { color: #fff; }
+.dr-nav .ld-logo span span { color: var(--mint); }
+/* รถวิ่งผ่านหน้าแผนที่ แต่อยู่หลังข้อความและปุ่ม */
+.dr-truck, .dr-shade { z-index: 1; }
+.dr-title, .dr-side, .dr-foot { z-index: 2; }
+.dr-nav .ld-link:hover { color: var(--mint); }
+.dr-nav .ld-pill:hover { background: #fff; border-color: #fff; color: var(--deep); }
+.dr-title { position: absolute; top: max(80px, 9.6%); left: max(20px, 26 * var(--u)); font: 700 min(7vw, 9.3vh) / 1.14 var(--display); text-shadow: 0 2px 24px rgb(4 28 32 / 0.35); }
+.dr-title .ld-line:nth-child(2) { margin-left: 0.9em; color: var(--mint); }
+.dr-side { text-shadow: 0 1px 3px rgb(4 28 32 / 0.55), 0 0 18px rgb(4 28 32 / 0.6); position: absolute; top: max(96px, 13.5%); right: calc(min(42vh, 29vw) + 3vw); width: max-content; }
+.dr-tag { font-size: clamp(18px, 3.1vh, 30px); line-height: 1.5; font-weight: 500; }
+.dr-tag span { display: block; opacity: 0; transform: translateX(28px); transition: opacity 0.6s, transform 0.8s var(--ease-out); }
+.dr-tag span:nth-child(2) { margin-left: 1.4em; transition-delay: 0.12s; }
+.dr-tag span:nth-child(3) { transition-delay: 0.24s; }
+.dr-note { width: 15.5em; margin-top: 1em; font-size: 14px; line-height: 1.7; text-wrap: pretty; opacity: 0; transition: opacity 0.7s 0.4s; }
+.is-side .dr-tag span { opacity: 1; transform: none; }
+.is-side .dr-note { opacity: 0.88; }
+
+/* ---------- แผนที่ ---------- */
+.dr-map { position: absolute; top: max(64px, 6.5%); right: 1.6vw; height: min(60vh, 42vw); aspect-ratio: 300 / 408; transform: translate(calc(var(--mx, 0) * 18px), calc(var(--my, 0) * 13px)); }
+.dr-map img, .dr-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dr-map svg { overflow: visible; }
+/* แผ่นดินค่อย ๆ สว่างออกจากคลังกลาง */
+.dr-map img { opacity: min(1, var(--open, 0) * 2); mask: radial-gradient(circle at 40.6% 47%, #000 calc(var(--open, 0) * 110% - 12%), transparent calc(var(--open, 0) * 110%)); }
+.dr-road-glow, .dr-route, .dr-trail { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.dr-road-glow { stroke: rgb(255 168 80 / 0.2); stroke-width: 5; opacity: 0; transition: opacity 1s 1.4s; }
+.is-side .dr-road-glow { opacity: 1; }
+.dr-route { stroke: #ffd493; stroke-width: 1.3; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.dr-trail { stroke: #fff8e4; stroke-width: 2.4; stroke-dasharray: 0.3 2; opacity: 0; }
+.dr-spark { opacity: 0; }
+.dr-stem { stroke: #fff; stroke-width: 0.9; stroke-opacity: 0.75; }
+.dr-tip { fill: #fff; }
+.dr-foot-dot { fill: var(--mint); stroke: #fff; stroke-width: 1; }
+.dr-map text { font-size: 12.5px; font-weight: 600; fill: #fff; paint-order: stroke; stroke: rgb(4 28 32 / 0.6); stroke-width: 3px; stroke-linejoin: round; }
+.dr-stop, .dr-hub { opacity: 0; transition: opacity 0.5s; }
+.dr-stop.is-on, .is-side .dr-hub { opacity: 1; }
+.dr-hub text { fill: var(--mint); font-size: 13.5px; }
+@keyframes dr-ping { from { transform: scale(1); opacity: 0.75; } to { transform: scale(3.2); opacity: 0; } }
+.dr-ping { fill: none; stroke: var(--mint); stroke-width: 1.2; animation: dr-ping 2.6s ease-out infinite; animation-delay: var(--d); }
+
+/* ---------- แถบล่าง ---------- */
+.dr-foot { position: absolute; bottom: max(18px, 2.4vh); left: max(20px, 26 * var(--u)); right: max(20px, 26 * var(--u)); display: flex; align-items: center; justify-content: space-between; gap: 20px; opacity: 0; visibility: hidden; transform: translateY(24px); transition: opacity 0.6s, transform 0.7s var(--ease-out), visibility 0.6s; }
+.is-foot .dr-foot { opacity: 1; visibility: visible; transform: none; }
+.dr-roles { display: flex; align-items: center; gap: 14px; }
+.dr-roles strong { font: 400 min(72px, 8.4vh) / 1 'Anton', sans-serif; color: var(--mint); }
+.dr-roles p { font-size: 14px; line-height: 1.45; }
+.dr-roles ul { display: flex; margin-left: 6px; }
+.dr-roles li { display: flex; align-items: center; height: 42px; margin-left: -8px; padding: 0 12px; border-radius: 99px; background: #fff; color: var(--deep); box-shadow: 0 0 0 2px var(--deep); font-size: 13px; font-weight: 500; opacity: 0; transform: scale(0.4); transition: opacity 0.3s, transform 0.55s cubic-bezier(0.3, 1.5, 0.5, 1); transition-delay: calc(0.25s + var(--i) * 0.09s); }
+.is-foot .dr-roles li { opacity: 1; transform: none; }
+/* ชื่อบทบาทยืดออกเมื่อชี้ */
+.dr-roles li span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width 0.4s var(--ease-out), margin 0.4s; }
+.dr-roles li:hover span { max-width: 90px; margin-left: 7px; }
+
+/* ปุ่มสองชิ้นเชื่อมด้วยคอเล็ก ๆ ชี้แล้ววงกลมดีดออก */
+.dr-cta { position: relative; display: flex; align-items: center; color: var(--deep); font-size: 16px; font-weight: 600; }
+.dr-cta span { display: grid; place-items: center; height: 58px; min-width: min(250px, 38vw); padding: 0 28px; border-radius: 99px; background: var(--mint); transition: background-color 0.25s; }
+.dr-cta::after { content: ''; position: absolute; right: 48px; top: 50%; width: 22px; height: 14px; margin-top: -7px; background: var(--mint); transition: transform 0.3s var(--ease-out); }
+.dr-cta i { position: relative; z-index: 1; display: grid; place-items: center; width: 58px; height: 58px; margin-left: 2px; border-radius: 50%; background: var(--deep); box-shadow: inset 0 0 0 3px var(--mint); color: #fff; transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), background-color 0.25s; }
+.dr-cta svg { transition: transform 0.35s var(--ease-out); }
+.dr-cta:hover span { background: #fff; }
+.dr-cta:hover::after { transform: scaleX(0); }
+.dr-cta:hover i { transform: translateX(6px); background: var(--color-brand); }
+.dr-cta:hover svg { transform: rotate(45deg); }
+.dr-cta:focus-visible { outline: 3px solid #fff; outline-offset: 5px; border-radius: 99px; }
+
+/* ---------- มือถือ และจอแนวตั้ง ---------- */
+@media (max-width: 767px), (max-aspect-ratio: 1/1) {
+    .dr { --tw: min(200vw, 100vh); --ground: 80%; --nose: 95vw; }
+    .dr-title { top: 88px; font-size: min(13vw, 6.4vh); }
+    .dr-side { top: 36.5%; left: 20px; right: auto; width: 44vw; }
+    .dr-tag { font-size: clamp(16px, 2.3vh, 26px); }
+    .dr-tag span:nth-child(2) { margin-left: 0.7em; }
+    .dr-note { width: auto; font-size: 13px; }
+    .is-side .dr-note { opacity: 1; }
+    .dr-sky-dusk { background: linear-gradient(#082530, #0f4347 38%, #2c6462 60%, #8d8468 74%, #ee9a58 88%, #ffc583); }
+    .dr-map { top: 22.5%; right: 1vw; height: min(37vh, 78vw); }
+    .dr-map text, .dr-hub text { font-size: 15px; }
+    .dr-road { top: 74%; }
+    .dr-sky, .dr-clouds { bottom: 25%; }
+    .dr-haze { inset: 50% 0 26%; }
+    .dr-bloom { width: 90vh; }
+    .dr-hills { bottom: 25.5%; height: 200px; --tile: 1600; }
+    .dr-trees { bottom: 25.5%; height: 150px; --tile: 1200; }
+    .dr-rail { top: calc(74% - 26px); }
+    .dr-dash { top: 86%; }
+    .dr-foot { bottom: 22px; gap: 12px; }
+    .dr-roles strong { font-size: 44px; }
+    .dr-roles p { font-size: 13px; }
+    .dr-roles ul { display: none; }
+    .dr-cta span { min-width: 0; height: 52px; padding: 0 22px; }
+    .dr-cta i { width: 52px; height: 52px; }
+    .dr-cta::after { right: 42px; }
+}
+/* มือถือแนวนอน */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+    .dr-side, .dr-dash { display: none; }
+    .dr-title { top: 62px; font-size: 7.8vh; }
+    .dr-map { top: 72px; height: 50vh; }
+    .dr-hills { height: 124px; --tile: 1100; }
+    .dr-trees { height: 110px; --tile: 880; }
+    .dr-roles ul { display: none; }
+    .dr-cta span { height: 44px; }
+    .dr-cta i { width: 44px; height: 44px; }
+    .dr-cta::after { right: 34px; }
+}

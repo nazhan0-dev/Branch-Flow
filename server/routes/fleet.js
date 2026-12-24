@@ -2,7 +2,7 @@ const router = require('express').Router()
 const bcrypt = require('bcryptjs')
 const { query, one, transaction } = require('../config/db')
 const { fail, handle, posInt } = require('../config/errors')
-const { text, password, email: emailOf, phone: phoneOf } = require('../config/validate')
+const { text, password, email: emailOf, phone: phoneOf, bool } = require('../config/validate')
 const { authCheck, requireRole } = require('../middlewares/auth')
 const { emit } = require('../services/realtime')
 
@@ -108,7 +108,7 @@ router.patch('/fleet/drivers/:id', authCheck, requireRole('admin'), handle(async
             await query('UPDATE user SET default_vehicle_id = ? WHERE id = ?', [vid, id], conn)
         }
         if ('enabled' in (req.body || {})) {
-            const enabled = req.body.enabled === true
+            const enabled = bool(req.body.enabled, 'enabled')
             if (!enabled) {
                 const t = await activeTrip('driver_id', id, conn)
                 if (t) fail(409, `${u.name} มีงาน ${t.code} อยู่ ปิดบัญชีได้หลังส่งเสร็จ หรือมอบงานให้คนอื่นก่อน`)

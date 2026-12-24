@@ -1,0 +1,148 @@
+/* ===== หน้าแรก (Landing): เมนู ตัวแปรร่วม และฉากขั้นตอนการทำงาน ===== */
+.ld-page {
+    --u: min(100vw / 1440, 100vh / 960);
+    --band: #0a1315;
+    --edge: 45vh; /* ขอบบนของแถบดำ = พื้นที่รถจอด */
+    --green: #2fbf6f; /* เขียวแบรนด์รุ่นสว่าง อ่านง่ายบนพื้นดำ */
+    --display: 'Kanit', 'IBM Plex Sans Thai', sans-serif;
+}
+.ld-track {
+    position: relative;
+    min-height: 100vh;
+    background: #041217;
+}
+
+/* ---------- เมนู (อยู่บนฉากแรก) ---------- */
+.ld-nav {
+    position: absolute; z-index: 3; inset: 0 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: max(16px, 22 * var(--u)) max(20px, 26 * var(--u));
+}
+.ld-logo { display: flex; align-items: center; gap: 10px; font-size: max(18px, 22 * var(--u)); }
+.ld-links { display: flex; align-items: center; gap: max(18px, 28 * var(--u)); }
+.ld-link { min-height: 44px; font-size: 14px; font-weight: 500; cursor: pointer; }
+.ld-link:hover { color: var(--color-brand-ink); }
+.ld-pill {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; padding: 0 20px; border: 1px solid currentColor; border-radius: 999px;
+    font-size: 14px; font-weight: 500; white-space: nowrap;
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+}
+.ld-pill:hover { background: var(--color-ink); border-color: var(--color-ink); color: #fff; }
+.ld-link:focus-visible, .ld-pill:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; border-radius: 999px; }
+
+/* บรรทัดหัวข้อ: กรอบซ่อนส่วนที่ยังไม่ขึ้น เผื่อที่ให้สระบน-ล่างและวรรณยุกต์ */
+.ld-line { display: block; overflow: hidden; padding: 0.2em 0.04em; margin: -0.2em -0.04em 0; }
+.ld-line + .ld-line { margin-top: -0.4em; } /* margin ติดลบยุบรวมกัน ต้องหักสองชั้นเอง */
+.ld-line:last-child { margin-bottom: -0.2em; }
+.ld-line > span { display: block; }
+
+.ld-nav { animation: bl-fade 0.7s ease 0.2s backwards; }
+
+/* ---------- ฉาก (ติดจอ) ---------- */
+.ld-scene {
+    position: sticky; top: 0; isolation: isolate; overflow: hidden;
+    height: 100vh; height: 100lvh;
+    background: linear-gradient(#041217, #0b3038 24vh, #4d4a49 38vh, #c0764e var(--edge), var(--band) var(--edge));
+}
+.ld-night { position: absolute; inset: 0 0 calc(100% - var(--edge)); background: url(/landing/sky-night.webp) 74% 100% / cover; }
+.ld-city { --tile: 1890; bottom: calc(100% - var(--edge)); height: 260px; background-image: url(/landing/city.webp); }
+.ld-lamps { --tile: 740; bottom: calc(100% - var(--edge)); height: 358px; background-image: url(/landing/lamps.svg); }
+/* ถนนเปียกใต้รถ รับแสงเมืองแล้วจางเป็นพื้นเข้มของเนื้อหา */
+.ld-wet { position: absolute; inset: var(--edge) 0 0; background: linear-gradient(rgb(255 190 120 / 0.5), transparent 2px), radial-gradient(ellipse 60% 100% at 50% 0, rgb(214 132 84 / 0.34), transparent) 0 0 / 100% 15vh no-repeat, linear-gradient(#1f2b2c, transparent 16vh); }
+/* ตัวอักษรยักษ์อยู่หลังรถ และผุดขึ้นจากหลังแถบดำ (ถูกตัดที่ขอบแถบ) */
+.ld-truck { --dusk: 1; --lamp: 1; --mirror: 0.4; --tint: linear-gradient(#8fa9b4, #b9b0aa 50%, #c79a78 80%, #7b6a62); position: absolute; left: 9vw; bottom: calc(100% - var(--edge) - 2px); width: min(58vw, 96vh); will-change: transform; }
+
+.ld-giant {
+    position: absolute; left: 0; bottom: calc(100% - var(--edge));
+    font: 400 calc(330 * var(--u)) / 0.8 'Anton', sans-serif;
+    color: rgb(143 240 184 / 0.2); clip-path: inset(-50% -50% 0); white-space: nowrap;
+    pointer-events: none; user-select: none; will-change: transform; transform-origin: 0 100%;
+}
+.ld-giant span { display: inline-block; }
+
+.ld-speed {
+    position: absolute; top: max(24px, 52 * var(--u)); left: max(20px, 26 * var(--u));
+    font: 400 max(12px, 10.5 * var(--u)) 'JetBrains Mono', monospace;
+    color: rgb(255 255 255 / 0.8); opacity: 0; transition: opacity 0.4s;
+}
+/* ---------- แถบดำ ---------- */
+/* เส้นประกลางถนน: วิ่งสวนรถตามการเลื่อน */
+.ld-road {
+    position: absolute; top: calc(26 * var(--u)); left: 0; right: 0; height: max(2px, 3 * var(--u));
+    background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.3) 0 48px, transparent 48px 96px) var(--road, 0) 0 / 96px 100%;
+    opacity: 0; transition: opacity 0.5s;
+}
+.is-settled .ld-road { opacity: 1; }
+.ld-band { position: absolute; inset: var(--edge) 0 0; color: #fff; }
+.ld-strip {
+    position: absolute; top: calc(76 * var(--u)); left: 0;
+    display: flex; gap: calc(120 * var(--u)); width: max-content; will-change: transform;
+    transform: translate3d(100vw, 0, 0);
+}
+.ld-lead { display: flex; gap: calc(64 * var(--u)); }
+.ld-lead h2 { font: 700 calc(64 * var(--u)) / 1.24 var(--display); white-space: nowrap; margin-top: -0.2em; }
+.ld-lead em { font-style: normal; color: var(--green); }
+.ld-copy { text-wrap: pretty; width: max(230px, 270 * var(--u)); display: grid; gap: 1em; align-content: start; font-size: max(13px, 14 * var(--u)); line-height: 1.7; color: rgb(255 255 255 / 0.72); }
+.ld-cards { display: flex; }
+.ld-card { --s: -40%; position: relative; width: max(236px, 282 * var(--u)); padding: 0 max(22px, 30 * var(--u)); border-left: 1px solid rgb(255 255 255 / 0.12); }
+.ld-card:first-child { border-left: 0; }
+.ld-icon { width: max(28px, 38 * var(--u)); height: max(28px, 38 * var(--u)); }
+/* ไอคอนวาดเส้นเองเมื่อการ์ดเข้าจอ */
+.ld-icon { opacity: clamp(0, var(--draw, 0) * 8, 1); }
+.ld-icon > * { stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--draw, 0)); }
+/* เส้นทางส่งของ: ลากจากไอคอนนี้ไปขั้นถัดไป */
+.ld-card:not(:last-child)::after {
+    --pad: max(22px, 30 * var(--u)); --icon: max(28px, 38 * var(--u));
+    content: ''; position: absolute; top: calc(var(--icon) / 2 - 1px); height: 2px;
+    left: calc(var(--pad) + var(--icon) + 12px); right: calc(12px - var(--pad));
+    background: var(--green); border-radius: 2px; transform: scaleX(var(--leg, 0)); transform-origin: left;
+}
+/* ตัวอักษรกวาดจากเขียวเป็นขาว ตามตำแหน่งการ์ดที่เลื่อนเข้ามา (--s จาก JS) */
+.ld-card h3, .ld-card p {
+    color: transparent; -webkit-background-clip: text; background-clip: text;
+    background-image: linear-gradient(90deg, #fff calc(var(--s) - 34%), var(--green) calc(var(--s) - 6%), transparent calc(var(--s) + 26%));
+}
+.ld-card h3 { margin-top: max(12px, 22 * var(--u)); font: 700 max(19px, 26 * var(--u)) / 1.4 var(--display); white-space: nowrap; }
+.ld-card p { text-wrap: pretty; margin-top: max(6px, 10 * var(--u)); font-size: max(13px, 14 * var(--u)); line-height: 1.7; }
+
+.ld-cta {
+    position: absolute; bottom: max(20px, 36 * var(--u)); left: 50%;
+    opacity: 0; visibility: hidden; transform: translate(-50%, 24px);
+    transition: opacity 0.5s, transform 0.5s var(--ease-out), visibility 0.5s, background-color 0.2s, border-color 0.2s, color 0.2s;
+}
+.ld-cta:hover { background: var(--green); border-color: var(--green); color: var(--color-ink); }
+.ld-cta svg { transition: transform 0.25s var(--ease-out); }
+.ld-cta:hover svg { transform: translateX(4px); }
+.is-settled .ld-speed { opacity: 1; }
+.is-settled .ld-cta { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+/* ---------- มือถือ และจอแนวตั้งทุกขนาด ---------- */
+@media (max-width: 767px), (max-aspect-ratio: 1/1) {
+    .ld-page { --u: min(100vw / 430, 1.4px); --edge: 36vh; }
+    .ld-truck { left: 6vw; width: 86vw; }
+    .ld-city { --tile: 1090; height: 150px; }
+    .ld-lamps { --tile: 400; height: 194px; }
+    .ld-logo svg { width: 32px; height: 32px; }
+    .ld-giant { font-size: calc(180 * var(--u)); }
+    .ld-speed { top: 22px; left: 20px; }
+    .ld-road { top: calc(18 * var(--u)); }
+    .ld-strip { top: calc(48 * var(--u)); gap: calc(56 * var(--u)); padding-left: 22px; }
+    .ld-lead { flex-direction: column; gap: calc(22 * var(--u)); }
+    .ld-lead h2 { font-size: calc(46 * var(--u)); }
+    .ld-copy { width: calc(300 * var(--u)); font-size: max(13px, 14 * var(--u)); }
+    .ld-card { width: calc(262 * var(--u)); }
+    .ld-cta { bottom: 88px; } /* พ้นแถบเครื่องมือของเบราว์เซอร์มือถือ */
+}
+@media (max-width: 400px) {
+    .ld-link { display: none; }
+}
+/* มือถือแนวนอน: แถบดำเตี้ย ย้ายปุ่มขึ้นไปบนท้องฟ้า ไม่ให้ทับการ์ด */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+    .ld-cta { top: calc(12px - var(--edge)); right: 20px; bottom: auto; left: auto; }
+    .ld-city { --tile: 800; height: 110px; }
+    .ld-lamps { --tile: 310; height: 150px; }
+    .is-settled .ld-cta { transform: none; }
+    .ld-strip { top: 24px; }
+    .ld-road { top: 9px; }
+}
