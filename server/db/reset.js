@@ -6,6 +6,7 @@ try { process.loadEnvFile(require('path').join(__dirname, '..', '.env')) } catch
 const fs = require('fs')
 const path = require('path')
 const mysql = require('mysql2/promise')
+const { dbOptions } = require('../config/dbOptions')
 const bcrypt = require('bcryptjs')
 const { seedSales } = require('./seed-sales')
 
@@ -106,7 +107,7 @@ async function main() {
     const url = new URL(process.env.DATABASE_URL || 'mysql://root@localhost:3306/branch_logistics')
     const dbName = url.pathname.slice(1)
     url.pathname = '/'
-    const admin = await mysql.createConnection({ uri: url.toString(), multipleStatements: true })
+    const admin = await mysql.createConnection({ ...dbOptions(url.toString()), multipleStatements: true })
     await admin.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
     await admin.query(`USE \`${dbName}\``)
     await admin.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'))

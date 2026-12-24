@@ -8,6 +8,7 @@
 // - สุ่มแบบกำหนด seed ผลลัพธ์จึงเหมือนเดิมทุกครั้งที่รันวันเดียวกัน
 try { process.loadEnvFile(require('path').join(__dirname, '..', '.env')) } catch {}
 const mysql = require('mysql2/promise')
+const { dbOptions } = require('../config/dbOptions')
 
 const BKK_MS = 7 * 3600e3
 const DAY_MS = 864e5
@@ -111,7 +112,7 @@ module.exports = { seedSales }
 if (require.main === module) {
     const days = Math.min(Math.max(Number(process.argv[2]) || 30, 1), 365)
     ;(async () => {
-        const conn = await mysql.createConnection({ uri: process.env.DATABASE_URL || 'mysql://root@localhost:3306/branch_logistics', timezone: 'Z' })
+        const conn = await mysql.createConnection({ ...dbOptions(), timezone: 'Z' })
         await conn.query("SET time_zone = '+00:00'")
         const r = await seedSales(conn, days)
         await conn.end()

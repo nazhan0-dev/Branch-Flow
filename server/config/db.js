@@ -1,8 +1,9 @@
 const mysql = require('mysql2/promise')
+const { dbOptions } = require('./dbOptions')
 
 // เวลาในฐานข้อมูลเป็น UTC ทั้งหมด หน้าเว็บแปลงเป็นเวลาไทยเอง
 const pool = mysql.createPool({
-    uri: process.env.DATABASE_URL || 'mysql://root@localhost:3306/branch_logistics',
+    ...dbOptions(),
     timezone: 'Z',
     dateStrings: false,
     connectionLimit: 10,

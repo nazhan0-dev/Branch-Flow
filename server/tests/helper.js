@@ -26,6 +26,7 @@ const path = require('path')
 const assert = require('node:assert/strict')
 const { test, before, after } = require('node:test')
 const mysql = require('mysql2/promise')
+const { dbOptions } = require('../config/dbOptions')
 const bcrypt = require('bcryptjs')
 
 const PASS = 'Test@1234'
@@ -67,7 +68,7 @@ const loginAs = async (email, password = PASS) => {
 const seed = async () => {
     const name = url.pathname.slice(1)
     const root = new URL(url); root.pathname = '/'
-    const c = await mysql.createConnection({ uri: root.toString(), multipleStatements: true })
+    const c = await mysql.createConnection({ ...dbOptions(root.toString()), multipleStatements: true })
     await c.query(`DROP DATABASE IF EXISTS \`${name}\`; CREATE DATABASE \`${name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; USE \`${name}\``)
     await c.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'))
     await c.query('INSERT INTO branch (code, name, region, address, lat, lng, is_warehouse, active) VALUES ?', [[
